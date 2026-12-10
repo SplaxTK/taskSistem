@@ -14,7 +14,7 @@ No terminal, clone e acesse a pasta do projeto e instale as dependências:
 git clone url_do_repositorio
 ```
 
-``bash
+```bash
 cd taskSistem
 ```
 
