@@ -47,6 +47,8 @@ Por padrão, a API fica disponível em `http://localhost:3000`. É possível alt
 - `GET http://localhost:3000/tasks`: retorna todas as tarefas;
 - `GET http://localhost:3000/tasks/1`: retorna a tarefa com ID `1`.
 - `POST http://localhost:3000/tasks`: cria uma tarefa com um título.
+- `DELETE http://localhost:3000/tasks/1`: exclui a tarefa com ID `1`.
+- `DELETE http://localhost:3000/tasks`: exclui todas as tarefas.
 
 Uma tarefa inexistente retorna `404`, e um ID inválido retorna `400`.
 

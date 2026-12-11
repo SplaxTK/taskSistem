@@ -66,3 +66,23 @@ export async function updateTask(id: number, completed: boolean): Promise<Task |
 
       return updatedTask;
 }
+
+export async function deleteTask(id: number): Promise<Task | undefined> {
+    const tasks = await getTasks();
+    const taskIndex = tasks.findIndex(task => task.id === id);
+
+    if (taskIndex === -1) {
+        return undefined;
+    }
+
+    const [deletedTask] = tasks.splice(taskIndex, 1);
+
+    await fs.writeFile(FILE_PATH, JSON.stringify(tasks, null, 2), 'utf-8');
+    return deletedTask;
+}
+
+export async function deleteAllTasks(): Promise<number> {
+    const tasks = await getTasks();
+    await fs.writeFile(FILE_PATH, '[]', 'utf-8');
+    return tasks.length;
+}

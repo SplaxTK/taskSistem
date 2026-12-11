@@ -1,5 +1,12 @@
 import { createServer } from 'node:http';
-import { addTask, getTaskById, getTasks, updateTask } from './services/taskService.js';
+import {
+  addTask,
+  deleteAllTasks,
+  deleteTask,
+  getTaskById,
+  getTasks,
+  updateTask,
+} from './services/taskService.js';
 
 function sendJson(
   response: import('node:http').ServerResponse,
@@ -62,9 +69,18 @@ async function handleRequest(
       return;
     }
 
+    if (request.method === 'DELETE') {
+      const deletedCount = await deleteAllTasks();
+      sendJson(response, 200, {
+        message: 'Todas as tarefas foram excluídas com sucesso.',
+        deletedCount,
+      });
+      return;
+    }
+
     if (request.method !== 'GET') {
-      response.setHeader('Allow', 'GET, POST');
-      sendJson(response, 405, { error: 'Método não permitido. Use GET ou POST.' });
+      response.setHeader('Allow', 'GET, POST, DELETE');
+      sendJson(response, 405, { error: 'Método não permitido. Use GET, POST ou DELETE.' });
       return;
     }
 
@@ -76,11 +92,25 @@ async function handleRequest(
 
   const taskIdMatch = pathname.match(/^\/tasks\/([^/]+)$/);
   if (taskIdMatch) {
-    // Get - buscar tasks c/ filtro
+
+  // Get - buscar tasks c/ filtro
 
     const rawId = taskIdMatch[1];
     if (!rawId || !/^[1-9]\d*$/.test(rawId)) {
       sendJson(response, 400, { error: 'O ID da tarefa deve ser um número inteiro positivo.' });
+      return;
+    }
+
+  // Delete - excluir tasks
+
+    if (request.method === 'DELETE') {
+      const task = await deleteTask(Number(rawId));
+      if (!task) {
+        sendJson(response, 404, { error: `Tarefa com ID ${rawId} não encontrada.` });
+        return;
+      }
+
+      sendJson(response, 200, { message: 'Tarefa excluída com sucesso.', task });
       return;
     }
 
@@ -119,8 +149,8 @@ async function handleRequest(
     }
 
     if (request.method !== 'GET') {
-      response.setHeader('Allow', 'GET, PUT');
-      sendJson(response, 405, { error: 'Método não permitido. Use GET ou PUT.' });
+      response.setHeader('Allow', 'GET, PUT, DELETE');
+      sendJson(response, 405, { error: 'Método não permitido. Use GET, PUT ou DELETE.' });
       return;
     }
 
@@ -136,7 +166,8 @@ async function handleRequest(
 
   sendJson(response, 404, { error: 'Rota não encontrada.' });
 }
-  // Start server
+
+// Start server
 
 function startServer(): void {
   const port = Number(process.env.PORT ?? 3000);
