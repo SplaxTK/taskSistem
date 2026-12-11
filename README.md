@@ -34,6 +34,32 @@ As palavras depois de `add` formam o título. Por exemplo, o comando acima cadas
 
 Após o cadastro, o programa exibe o título e o ID gerado. As tarefas são salvas em `data/tasks.json`; a pasta e o arquivo são criados automaticamente quando necessário.
 
+## Como consultar tarefas pela API
+
+Inicie o servidor:
+
+```bash
+npm run dev
+```
+
+Por padrão, a API fica disponível em `http://localhost:3000`. É possível alterar a porta definindo a variável de ambiente `PORT`.
+
+- `GET http://localhost:3000/tasks`: retorna todas as tarefas;
+- `GET http://localhost:3000/tasks/1`: retorna a tarefa com ID `1`.
+- `POST http://localhost:3000/tasks`: cria uma tarefa com um título.
+- `DELETE http://localhost:3000/tasks/1`: exclui a tarefa com ID `1`.
+- `DELETE http://localhost:3000/tasks`: exclui todas as tarefas.
+
+Uma tarefa inexistente retorna `404`, e um ID inválido retorna `400`.
+
+Para criar uma tarefa, envie JSON com o campo `title`, por exemplo:
+
+```json
+{ "title": "Estudar Node" }
+```
+
+A API responde com `201` e os dados da tarefa criada.
+
 ## Estrutura de uma tarefa
 
 Cada tarefa contém:
