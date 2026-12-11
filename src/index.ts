@@ -1,12 +1,14 @@
 import { createServer } from 'node:http';
 import {
   addTask,
+  completeTask,
   deleteAllTasks,
   deleteTask,
   getTaskById,
   getTasks,
   updateTask,
 } from './services/taskService.js';
+import { awardPoints, getTotalPoints } from './services/pointsService.js';
 
 function sendJson(
   response: import('node:http').ServerResponse,
@@ -36,6 +38,17 @@ async function handleRequest(
     return;
   }
 
+  if (pathname === '/points') {
+    if (request.method !== 'GET') {
+      response.setHeader('Allow', 'GET');
+      sendJson(response, 405, { error: 'Método não permitido. Use GET.' });
+      return;
+    }
+
+    sendJson(response, 200, { totalPoints: await getTotalPoints() });
+    return;
+  }
+
   // Post - Adicionar tasks
 
   if (pathname === '/tasks') {
@@ -58,13 +71,19 @@ async function handleRequest(
         payload === null ||
         !('title' in payload) ||
         typeof payload.title !== 'string' ||
-        !payload.title.trim()
+        !payload.title.trim() ||
+        !('point' in payload) ||
+        typeof payload.point !== 'number' ||
+        !Number.isSafeInteger(payload.point) ||
+        payload.point < 0
       ) {
-        sendJson(response, 400, { error: 'Informe um título não vazio para a tarefa.' });
+        sendJson(response, 400, {
+          error: 'Informe um título não vazio e point como um número inteiro igual ou maior que zero.',
+        });
         return;
       }
 
-      const task = await addTask(payload.title.trim());
+      const task = await addTask(payload.title.trim(), payload.point);
       sendJson(response, 201, task);
       return;
     }
@@ -89,6 +108,37 @@ async function handleRequest(
   }
 
   // Get - buscar tasks
+
+  const completionMatch = pathname.match(/^\/tasks\/([1-9]\d*)\/complete$/);
+  if (completionMatch) {
+    if (request.method !== 'POST') {
+      response.setHeader('Allow', 'POST');
+      sendJson(response, 405, { error: 'Método não permitido. Use POST.' });
+      return;
+    }
+
+    const taskId = Number(completionMatch[1]);
+    const existingTask = await getTaskById(taskId);
+    if (!existingTask) {
+      sendJson(response, 404, { error: `Tarefa com ID ${taskId} não encontrada.` });
+      return;
+    }
+
+    if (existingTask.completed) {
+      sendJson(response, 409, { error: 'Esta tarefa já foi concluída e os pontos já foram contabilizados.' });
+      return;
+    }
+
+    const task = await completeTask(taskId);
+    if (!task) {
+      sendJson(response, 409, { error: 'Não foi possível concluir a tarefa.' });
+      return;
+    }
+
+    const totalPoints = await awardPoints(task.point);
+    sendJson(response, 200, { task, earnedPoints: task.point, totalPoints });
+    return;
+  }
 
   const taskIdMatch = pathname.match(/^\/tasks\/([^/]+)$/);
   if (taskIdMatch) {
@@ -131,14 +181,15 @@ async function handleRequest(
       if (
         typeof payload !== 'object' ||
         payload === null ||
-        !('completed' in payload) ||
-        typeof payload.completed !== 'boolean'
+        !('title' in payload) ||
+        typeof payload.title !== 'string' ||
+        !payload.title.trim()
       ) {
-        sendJson(response, 400, { error: 'Informe completed como true ou false.' });
+        sendJson(response, 400, { error: 'Informe um título não vazio para a tarefa.' });
         return;
       }
 
-      const task = await updateTask(Number(rawId), payload.completed);
+      const task = await updateTask(Number(rawId), payload.title.trim());
       if (!task) {
         sendJson(response, 404, { error: `Tarefa com ID ${rawId} não encontrada.` });
         return;
