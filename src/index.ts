@@ -164,6 +164,19 @@ async function handleRequest(
     return;
   }
 
+  // Get - buscar reward
+
+  if (pathname === '/rewards') {
+    if (request.method !== 'GET') {
+      response.setHeader('Allow', 'GET');
+      sendJson(response, 405, { error: 'Método não permitido. Use GET.' });
+      return;
+    }
+
+    sendJson(response, 501, { error: 'A rota de recompensas ainda não foi implementada.' });
+    return;
+  }
+
   sendJson(response, 404, { error: 'Rota não encontrada.' });
 }
 
