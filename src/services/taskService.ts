@@ -4,6 +4,7 @@ import type { Task } from '../types/Task';
 
 const DATA_DIR = path.resolve(__dirname, '../../data');
 const FILE_PATH = path.join(DATA_DIR, 'tasks.json');
+let completionQueue: Promise<void> = Promise.resolve();
 
 async function ensureFile(): Promise<void> {
     await fs.mkdir(DATA_DIR, { recursive: true });
@@ -17,18 +18,20 @@ async function ensureFile(): Promise<void> {
 export async function getTasks(): Promise<Task[]> {
     await ensureFile();
     const data = await fs.readFile(FILE_PATH, 'utf-8');
-    return JSON.parse(data) as Task[];
+    const tasks = JSON.parse(data) as Array<Task & { point?: number }>;
+    return tasks.map(task => ({ ...task, point: task.point ?? 0 }));
 }
 
-export async function addTask(title: string): Promise<Task> {
+export async function addTask(title: string, point = 0): Promise<Task> {
       const tasks = await getTasks();
-      const lastTask = tasks[tasks.length - 1];
+      const lastId = tasks.reduce((maximum, task) => Math.max(maximum, task.id), 0);
 
       const newTask: Task = {
-          id: lastTask ? lastTask.id + 1 : 1,
+          id: lastId + 1,
           title,
           completed: false,
           createdAt: new Date().toISOString(),
+          point,
       };
 
     tasks.push(newTask);
@@ -43,7 +46,7 @@ export async function getTaskById(id: number): Promise<Task | undefined> {
     return tasks.find(task => task.id === id);
 }
 
-export async function updateTask(id: number, completed: boolean): Promise<Task | undefined> {
+export async function updateTask(id: number, title: string): Promise<Task | undefined> {
       const tasks = await getTasks();
       const taskIndex = tasks.findIndex(task => task.id === id);
 
@@ -58,13 +61,38 @@ export async function updateTask(id: number, completed: boolean): Promise<Task |
 
       const updatedTask: Task = {
           ...existingTask,
-          completed,
+          title,
       };
 
       tasks[taskIndex] = updatedTask;
       await fs.writeFile(FILE_PATH, JSON.stringify(tasks, null, 2), 'utf-8');
 
       return updatedTask;
+}
+
+async function completeTaskOnce(id: number): Promise<Task | undefined> {
+    const tasks = await getTasks();
+    const taskIndex = tasks.findIndex(task => task.id === id);
+
+    if (taskIndex === -1) {
+        return undefined;
+    }
+
+    const task = tasks[taskIndex];
+    if (!task || task.completed) {
+        return undefined;
+    }
+
+    const completedTask: Task = { ...task, completed: true };
+    tasks[taskIndex] = completedTask;
+    await fs.writeFile(FILE_PATH, JSON.stringify(tasks, null, 2), 'utf-8');
+    return completedTask;
+}
+
+export function completeTask(id: number): Promise<Task | undefined> {
+    const result = completionQueue.then(() => completeTaskOnce(id));
+    completionQueue = result.then(() => undefined, () => undefined);
+    return result;
 }
 
 export async function deleteTask(id: number): Promise<Task | undefined> {
