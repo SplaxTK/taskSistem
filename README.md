@@ -49,6 +49,8 @@ Por padrão, a API fica disponível em `http://localhost:3000`. É possível alt
 - `POST http://localhost:3000/tasks`: cria uma tarefa com um título.
 - `DELETE http://localhost:3000/tasks/1`: exclui a tarefa com ID `1`.
 - `DELETE http://localhost:3000/tasks`: exclui todas as tarefas.
+- `GET http://localhost:3000/rewards`: retorna todas as recompensas;
+- `POST http://localhost:3000/rewards`: cria uma recompensa com título e pontuação.
 
 Uma tarefa inexistente retorna `404`, e um ID inválido retorna `400`.
 
@@ -59,6 +61,14 @@ Para criar uma tarefa, envie JSON com o campo `title`, por exemplo:
 ```
 
 A API responde com `201` e os dados da tarefa criada.
+
+Para criar uma recompensa, envie JSON com os campos `title` e `points`, por exemplo:
+
+```json
+{ "title": "Escolher um filme", "points": 50 }
+```
+
+A API responde com `201` e os dados da recompensa criada.
 
 ## Estrutura de uma tarefa
 
