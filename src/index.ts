@@ -1,14 +1,20 @@
 import { createServer } from 'node:http';
 import {
   addTask,
-  completeTask,
   deleteAllTasks,
   deleteTask,
   getTaskById,
   getTasks,
   updateTask,
 } from './services/taskService.js';
-import { awardPoints, getTotalPoints } from './services/pointsService.js';
+import {
+  addReward,
+  deleteAllRewards,
+  deleteReward,
+  getRewardById,
+  getRewards,
+  updateReward,
+} from './services/rewardService.js';
 
 function sendJson(
   response: import('node:http').ServerResponse,
@@ -38,16 +44,9 @@ async function handleRequest(
     return;
   }
 
-  if (pathname === '/points') {
-    if (request.method !== 'GET') {
-      response.setHeader('Allow', 'GET');
-      sendJson(response, 405, { error: 'Método não permitido. Use GET.' });
-      return;
-    }
-
-    sendJson(response, 200, { totalPoints: await getTotalPoints() });
-    return;
-  }
+  // -=-=-=-=-=-=-=-=-
+  //      TASKS
+  // -=-=-=-=-=-=-=-=-
 
   // Post - Adicionar tasks
 
@@ -71,19 +70,13 @@ async function handleRequest(
         payload === null ||
         !('title' in payload) ||
         typeof payload.title !== 'string' ||
-        !payload.title.trim() ||
-        !('point' in payload) ||
-        typeof payload.point !== 'number' ||
-        !Number.isSafeInteger(payload.point) ||
-        payload.point < 0
+        !payload.title.trim()
       ) {
-        sendJson(response, 400, {
-          error: 'Informe um título não vazio e point como um número inteiro igual ou maior que zero.',
-        });
+        sendJson(response, 400, { error: 'Informe um título não vazio para a tarefa.' });
         return;
       }
 
-      const task = await addTask(payload.title.trim(), payload.point);
+      const task = await addTask(payload.title.trim());
       sendJson(response, 201, task);
       return;
     }
@@ -97,6 +90,8 @@ async function handleRequest(
       return;
     }
 
+  // Get - buscar tasks
+
     if (request.method !== 'GET') {
       response.setHeader('Allow', 'GET, POST, DELETE');
       sendJson(response, 405, { error: 'Método não permitido. Use GET, POST ou DELETE.' });
@@ -107,43 +102,10 @@ async function handleRequest(
     return;
   }
 
-  // Get - buscar tasks
-
-  const completionMatch = pathname.match(/^\/tasks\/([1-9]\d*)\/complete$/);
-  if (completionMatch) {
-    if (request.method !== 'POST') {
-      response.setHeader('Allow', 'POST');
-      sendJson(response, 405, { error: 'Método não permitido. Use POST.' });
-      return;
-    }
-
-    const taskId = Number(completionMatch[1]);
-    const existingTask = await getTaskById(taskId);
-    if (!existingTask) {
-      sendJson(response, 404, { error: `Tarefa com ID ${taskId} não encontrada.` });
-      return;
-    }
-
-    if (existingTask.completed) {
-      sendJson(response, 409, { error: 'Esta tarefa já foi concluída e os pontos já foram contabilizados.' });
-      return;
-    }
-
-    const task = await completeTask(taskId);
-    if (!task) {
-      sendJson(response, 409, { error: 'Não foi possível concluir a tarefa.' });
-      return;
-    }
-
-    const totalPoints = await awardPoints(task.point);
-    sendJson(response, 200, { task, earnedPoints: task.point, totalPoints });
-    return;
-  }
+  // Get - buscar tasks c/ filtro
 
   const taskIdMatch = pathname.match(/^\/tasks\/([^/]+)$/);
   if (taskIdMatch) {
-
-  // Get - buscar tasks c/ filtro
 
     const rawId = taskIdMatch[1];
     if (!rawId || !/^[1-9]\d*$/.test(rawId)) {
@@ -181,15 +143,14 @@ async function handleRequest(
       if (
         typeof payload !== 'object' ||
         payload === null ||
-        !('title' in payload) ||
-        typeof payload.title !== 'string' ||
-        !payload.title.trim()
+        !('completed' in payload) ||
+        typeof payload.completed !== 'boolean'
       ) {
-        sendJson(response, 400, { error: 'Informe um título não vazio para a tarefa.' });
+        sendJson(response, 400, { error: 'Informe completed como true ou false.' });
         return;
       }
 
-      const task = await updateTask(Number(rawId), payload.title.trim());
+      const task = await updateTask(Number(rawId), payload.completed);
       if (!task) {
         sendJson(response, 404, { error: `Tarefa com ID ${rawId} não encontrada.` });
         return;
@@ -212,6 +173,162 @@ async function handleRequest(
     }
 
     sendJson(response, 200, task);
+    return;
+  }
+
+  // -=-=-=-=-=-=-=-=-
+  //      REWARD
+  // -=-=-=-=-=-=-=-=-
+  
+  // Get - buscar reward
+
+  if (pathname === '/rewards') {
+    if (request.method === 'GET') {
+      sendJson(response, 200, await getRewards());
+      return;
+    }
+
+    if (request.method === 'POST') {
+      let body = '';
+      for await (const chunk of request) {
+        body += chunk;
+      }
+
+      let payload: unknown;
+      try {
+        payload = JSON.parse(body);
+      } catch {
+        sendJson(response, 400, { error: 'O corpo da requisição deve conter um JSON válido.' });
+        return;
+      }
+
+      if (
+        typeof payload !== 'object' ||
+        payload === null ||
+        !('title' in payload) ||
+        typeof payload.title !== 'string' ||
+        !payload.title.trim() ||
+        !('points' in payload) ||
+        typeof payload.points !== 'number' ||
+        !Number.isFinite(payload.points)
+      ) {
+        sendJson(response, 400, { error: 'Informe um título não vazio e uma pontuação numérica para a recompensa.' });
+        return;
+      }
+
+      const reward = await addReward({
+        title: payload.title.trim(),
+        points: payload.points,
+      });
+      sendJson(response, 201, reward);
+      return;
+    }
+
+    if (request.method === 'DELETE') {
+      const deletedCount = await deleteAllRewards();
+      sendJson(response, 200, {
+        message: 'Todas as recompensas foram excluídas com sucesso.',
+        deletedCount,
+      });
+      return;
+    }
+
+    response.setHeader('Allow', 'GET, POST, DELETE');
+    sendJson(response, 405, { error: 'Método não permitido. Use GET, POST ou DELETE.' });
+    return;
+  }
+
+  // Get - buscar reward c/ filtro
+
+  const rewardIdMatch = pathname.match(/^\/rewards\/([^/]+)$/);
+  if (rewardIdMatch) {
+    const rawId = rewardIdMatch[1];
+    if (!rawId || !/^[1-9]\d*$/.test(rawId)) {
+      sendJson(response, 400, { error: 'O ID da recompensa deve ser um número inteiro positivo.' });
+      return;
+    }
+
+    // Delete - excluir reward
+
+    if (request.method === 'DELETE') {
+      const reward = await deleteReward(Number(rawId));
+      if (!reward) {
+        sendJson(response, 404, { error: `Recompensa com ID ${rawId} não encontrada.` });
+        return;
+      }
+
+      sendJson(response, 200, { message: 'Recompensa excluída com sucesso.', reward });
+      return;
+    }
+
+    // Put - atualizar reward
+
+    if (request.method === 'PUT') {
+      let body = '';
+      for await (const chunk of request) {
+        body += chunk;
+      }
+
+      let payload: unknown;
+      try {
+        payload = JSON.parse(body);
+      } catch {
+        sendJson(response, 400, { error: 'O corpo da requisição deve conter um JSON válido.' });
+        return;
+      }
+
+      if (typeof payload !== 'object' || payload === null) {
+        sendJson(response, 400, { error: 'Informe título e/ou pontuação para atualizar a recompensa.' });
+        return;
+      }
+
+      const updates: { title?: string; points?: number } = {};
+      if ('title' in payload) {
+        if (typeof payload.title !== 'string' || !payload.title.trim()) {
+          sendJson(response, 400, { error: 'O título da recompensa deve ser uma string não vazia.' });
+          return;
+        }
+        updates.title = payload.title.trim();
+      }
+
+      if ('points' in payload) {
+        if (typeof payload.points !== 'number' || !Number.isFinite(payload.points)) {
+          sendJson(response, 400, { error: 'A pontuação da recompensa deve ser numérica.' });
+          return;
+        }
+        updates.points = payload.points;
+      }
+
+      if (!('title' in updates) && !('points' in updates)) {
+        sendJson(response, 400, { error: 'Informe título e/ou pontuação para atualizar a recompensa.' });
+        return;
+      }
+
+      const reward = await updateReward(Number(rawId), updates);
+      if (!reward) {
+        sendJson(response, 404, { error: `Recompensa com ID ${rawId} não encontrada.` });
+        return;
+      }
+
+      sendJson(response, 200, reward);
+      return;
+    }
+
+    // Get - buscar reward c/ filtro
+
+    if (request.method !== 'GET') {
+      response.setHeader('Allow', 'GET, PUT, DELETE');
+      sendJson(response, 405, { error: 'Método não permitido. Use GET, PUT ou DELETE.' });
+      return;
+    }
+
+    const reward = await getRewardById(Number(rawId));
+    if (!reward) {
+      sendJson(response, 404, { error: `Recompensa com ID ${rawId} não encontrada.` });
+      return;
+    }
+
+    sendJson(response, 200, reward);
     return;
   }
 

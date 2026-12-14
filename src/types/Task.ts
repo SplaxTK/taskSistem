@@ -3,5 +3,4 @@ export interface Task {
   title: string;
   completed: boolean;
   createdAt: string;
-  point: number;
 }
